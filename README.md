@@ -1,115 +1,56 @@
 # GrantRadar
 
-**Never Miss an Opportunity.**
+GrantRadar tracks scholarships and academic funding from official
+sources, so students don't have to check dozens of university and
+government pages by hand.
 
-GrantRadar is a scholarship and academic funding intelligence platform. It discovers
-opportunities from authoritative official sources, preserves evidence for every claim,
-tracks changes over time, and clearly communicates how reliable and fresh each piece of
-information is.
+The rule it is built around: never invent a deadline, an amount, or an
+eligibility rule. If a detail isn't confirmed by the provider, it is
+shown as unconfirmed, and every record keeps the evidence it came from.
 
-> **Honesty policy:** GrantRadar never invents scholarship names, deadlines, funding
-> amounts, or eligibility rules. Missing information stays explicitly unknown and is
-> displayed as *unconfirmed*. A record is only *verified* when authoritative evidence
-> from the provider supports it.
+## What works today
 
-## What is implemented (MVP)
+- Search and filter discovered opportunities by level and status
+- A detail view with evidence links and the full change history
+- A source registry showing which sources are healthy and which aren't
+- Scheduled discovery that fetches, deduplicates, and versions records
+- Deadline handling that distinguishes exact dates from rolling or
+  unannounced ones instead of guessing
 
-- Public landing + discovery page: search, level/status filters, pagination
-- Opportunity detail drawer with evidence links and full change history
-- Source registry with per-source adapter status and health (`/sources` view + `/api/sources`)
-- 7 source adapters (6 sources + 1 discovered-parked/disabled — see `docs/DATA_SOURCES.md`)
-- Discovery pipeline: fetch (timeout, backoff, rate limit, conditional requests) →
-  extract → normalize → deadline classification → dedup fingerprint → evidence capture →
-  verification → persistence with version history
-- Deadline safety: exact / rolling / multiple-rounds / not-announced / ambiguous / unknown;
-  ambiguous wording is **never** converted into an invented date
-- Bounded, resumable, idempotent scheduled discovery via Cloudflare Cron Triggers
-  (max N sources per run, per-hour idempotency keys, stale-lock recovery)
-- Expiry sweep for confirmed past deadlines
-- Admin API (`/api/admin/*`) protected by token-hash authentication: job history,
-  source checks, system events, manual discovery trigger
-- Persistent Cloudflare D1 database with migrations (14 tables)
-- Automated tests (39) and documentation
+## Status
 
-## Tech stack
+This is an MVP. Some source adapters are only tested against fixtures
+because their endpoints weren't reachable during development, so they
+haven't produced live records yet — the source registry says so openly.
+User accounts, saved searches, and notifications are planned but not
+built. There is no public demo yet; run it locally to try it.
 
-- **Frontend:** React 19 + TypeScript + Vite + Tailwind CSS v4 (light/dark themes, responsive, accessible)
-- **API/Worker:** Cloudflare Workers (TypeScript, zero runtime dependencies)
-- **Database:** Cloudflare D1 (SQLite) with SQL migrations
-- **Scheduling:** Cloudflare Cron Triggers (`0 */6 * * *`, bounded per run)
+## Run it locally
 
-## Getting started
-
-Requirements: Node.js 20.19+ (Node 24 used for the verified build), npm.
+Requirements: Node.js 20.19 or newer, npm.
 
 ```bash
-npm install                 # install dependencies
-npm run db:migrate:local    # apply D1 migrations locally (creates .wrangler state)
-npm run db:seed:local       # seed the source registry (idempotent)
-npm run dev                 # Vite dev server on :5173 (proxies /api to :8787)
-npx wrangler dev            # Worker + API + SPA on :8787 (second terminal)
+npm install
+npm run db:migrate:local
+npm run db:seed:local
+npm run dev            # frontend on :5173
+npx wrangler dev       # API + frontend on :8787 (second terminal)
 ```
 
-Open `http://127.0.0.1:8787` for the full app (SPA + API from the Worker).
+Open http://127.0.0.1:8787.
 
-### Tests and build
+## Tests
 
 ```bash
-npm test        # Vitest: 39 unit/integration tests
-npm run build   # tsc -b && vite build → dist/
+npm test        # 39 unit/integration tests
+npm run build
 ```
 
-### End-to-end pipeline proof (live network)
+## How it's built
 
-```bash
-node scripts/e2e-nuffic-live.mjs
-```
+React and TypeScript on the front end, a Cloudflare Worker for the API
+and scheduled discovery, and Cloudflare D1 (SQLite) for storage.
+Secrets go through `wrangler secret put`, never into the repo.
 
-Fetches the live Nuffic scholarships page (robots.txt-reviewed, permitted), extracts
-candidates, and persists them into the local D1 database with evidence and version
-history, then re-runs to prove idempotency. Verified 2026-12-03: 5 opportunities created.
-
-## Project layout
-
-```
-app/
-├── migrations/0001_init.sql       # full schema (14 tables, FKs, indexes)
-├── scripts/                       # seed + e2e verification scripts
-├── src/
-│   ├── client/                    # React SPA (pages, components, hooks)
-│   ├── shared/types.ts            # canonical domain types
-│   └── worker/                    # Cloudflare Worker
-│       ├── index.ts               # routes + cron handler
-│       ├── router.ts, db.ts       # tiny zero-dep router + D1 helpers
-│       ├── discovery.ts           # bounded/resumable orchestrator
-│       ├── pipeline/              # deadline, dedupe, verify, persist, fetcher
-│       └── adapters/              # 7 source adapters + registry
-├── tests/                         # Vitest suites (39 tests)
-├── vite.config.ts / vitest.config.ts / wrangler.toml
-└── docs/                          # ARCHITECTURE, DATA_SOURCES, DEPLOYMENT, SECURITY, OPERATIONS, FINAL_REPORT
-```
-
-## Configuration
-
-Copy `.env.example` for local values. Secrets are **never** committed; in production use
-`wrangler secret put ADMIN_TOKEN` (the Worker stores only its SHA-256 hash in
-`ADMIN_TOKEN_HASH`). See `docs/SECURITY.md`.
-
-## Documentation
-
-- `docs/ARCHITECTURE.md` — system design, pipeline, data model
-- `docs/DATA_SOURCES.md` — source registry, adapter status, robots.txt reviews
-- `docs/DEPLOYMENT.md` — Cloudflare deployment steps and free-tier notes
-- `docs/SECURITY.md` — threat model and controls
-- `docs/OPERATIONS.md` — runbooks for scheduled jobs, failures, admin tasks
-- `docs/FINAL_REPORT.md` — verified results, adapter status, known limitations
-
-## Demo limitations (current state)
-
-- Discovery runs against registered sources; only sources whose adapters are
-  live-verified produce records. Four adapters are fixture-tested only — their
-  endpoints were not reachable from the build environment, so they have produced
-  no live records yet. This is stated honestly rather than padded.
-- User accounts, saved searches, notifications, and matching are **Release 1** items
-  (schema tables exist; features not activated).
-- No paid services are used or required.
+More detail: `docs/ARCHITECTURE.md`, `docs/DATA_SOURCES.md`, and
+`docs/DEPLOYMENT.md`.
